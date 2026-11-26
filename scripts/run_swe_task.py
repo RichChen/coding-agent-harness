@@ -1005,6 +1005,7 @@ async def run_task(task: dict, profile: Path, output: Path, *, mock: bool, varia
                           + [dict(stage="grader", **row) for row in evaluation.get("docker_retries") or []]
                           + [dict(stage="regrade", **row) for row in regrade_retries],
         "snapshot_error": snapshot_error,
+        "execution_environment": getattr(backend, "environment", None),
         "export_skipped_files": getattr(backend, "export_skipped_files", None),
         "answer_isolation_pass": True if clean else None,
         "clean_image_digest": image if clean else None,

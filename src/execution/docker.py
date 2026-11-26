@@ -143,6 +143,18 @@ print(len(killed))
 '''
 
 
+def daemon_environment(info):
+    """Whitelisted `docker info` fields that identify the daemon and the shared kernel (I-39)."""
+    def text(key):
+        value = info.get(key)
+        return value[:256] if isinstance(value, str) and value else None
+    cgroup = info.get("CgroupVersion")
+    return dict(daemon_version=text("ServerVersion"), daemon_kernel_version=text("KernelVersion"),
+                daemon_operating_system=text("OperatingSystem"),
+                cgroup_version=str(cgroup)[:16] if cgroup not in (None, "") else None,
+                container_kernel_version=None)
+
+
 class DockerExecutionBackend:
     profile = "docker_linux"
     platform = "linux-container"
@@ -181,6 +193,9 @@ class DockerExecutionBackend:
         self._meter = RunOutputMeter()
         self.seed_files = None
         self.docker_retries = []
+        # I-39: daemon/kernel versions observed at start(). Deliberately NOT part of
+        # capabilities, which feed runtime_fingerprint and resume compatibility.
+        self.environment = None
 
     @property
     def capabilities(self):
@@ -286,6 +301,7 @@ class DockerExecutionBackend:
             info = json.loads(await self._ok("info", "--format", "{{json .}}", limit=256*1024))
             if info.get("OSType") != "linux" or not all(info.get(k) for k in ("MemoryLimit", "PidsLimit", "CpuCfsQuota")):
                 raise DockerUnavailable("Linux daemon lacks required resource limits")
+            self.environment = daemon_environment(info)
             # Fail before create if the digest is absent; users provision images explicitly.
             await self._ok("image", "inspect", self.image, "--format", "{{.Id}}", limit=4096)
             self._owned = True  # name reserved BEFORE create; cancellation must still remove it.
@@ -307,9 +323,22 @@ class DockerExecutionBackend:
             self.lifecycle.append(dict(event="created", container=self.name, image_id=inspect["Image"]))
             payload = json.dumps({n: base64.b64encode(d).decode() for n, d in files.items()}).encode()
             await self._ok("exec", "-i", self.name, self.python_bin, "-I", "-S", "-c", IMPORT_CODE, data=payload)
+            await self._probe_kernel()
         except BaseException:
             await self.close()
             raise
+
+    async def _probe_kernel(self):
+        """I-39: record the kernel the container actually runs on. Observation only; never fails start."""
+        try:
+            code, out, _ = await self._control("exec", self.name, self.python_bin, "-I", "-S", "-c",
+                                               "import os;print(os.uname().release)", limit=4096, timeout=5)
+            if code == 0:
+                self.environment["container_kernel_version"] = out.decode("utf-8", "replace").strip()[:256] or None
+            else:
+                self.environment["container_kernel_probe_error"] = f"exit {code}"
+        except Exception as exc:
+            self.environment["container_kernel_probe_error"] = type(exc).__name__
 
     async def close(self, *, snapshot=False):
         if self.closed and self.cleanup_ok is True:

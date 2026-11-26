@@ -58,6 +58,9 @@ async def run_h3(agent, task: PublicTask, spec: EvaluationSpec, output_dir: Path
                                timeout_seconds=agent.budget.total_timeout_seconds) as session:
             run = await session.run(agent, json.dumps(task.agent_payload(), ensure_ascii=False))
             save_json(output_dir/'run-result.json', plain(run))
+            # I-39: daemon/kernel versions are only known after start(); not part of resume identity.
+            manifest['execution_environment'] = getattr(backend, 'environment', None)
+            save_json(output_dir/'manifest.json', manifest)
             session.store.export_jsonl(output_dir/'events.jsonl')
             # Terminal is journaled only after cleanup and candidate capture complete.
             if backend.cleanup_ok and backend.snapshot is not None:

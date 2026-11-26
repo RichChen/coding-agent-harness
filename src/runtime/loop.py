@@ -593,7 +593,8 @@ class AgentLoop:
                 raise
         result.execution = dict(capabilities=backend.capabilities, lifecycle=backend.lifecycle,
                                 snapshot_error=backend.snapshot_error, cleanup_ok=backend.cleanup_ok,
-                                unavailable_error=getattr(backend, 'unavailable_error', None))
+                                unavailable_error=getattr(backend, 'unavailable_error', None),
+                                environment=getattr(backend, 'environment', None))
         if not backend.cleanup_ok:
             result.success = False
             result.failure_reason = FailureReason.CLEANUP_FAILED
