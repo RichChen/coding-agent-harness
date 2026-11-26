@@ -6,6 +6,12 @@
 |---|---|---|
 | 1 | [coding-harness 上手教程](HARNESS-START-HERE.zh-CN.md) | 跑修复任务，查看每轮输入输出，把 loop、工具、session 对上 |
 | 2 | GRPO 上手教程（另一个项目 agentic-rl 的 `docs/tutorials/GRPO-START-HERE.zh-CN.md`，不在本仓库） | 跑 episode，查看隐藏判分，再接到 batch、更新和真实训练日志 |
+| 3 | [Tool / Function Calling 协议与循环](TOOL-CALLING.zh-CN.md) | 分清模型意图与 harness 执行；能对照 Chat Completions / Responses / Anthropic / MCP 四套 schema，解释并行、错误回灌与重试 |
+| 4 | [上下文与会话工程](CONTEXT-AND-SESSION.zh-CN.md) | 分清原始历史、模型视图、会话日志与外部状态；解释裁剪、压缩、摘要、缓存与多轮预算的取舍 |
+| 5 | [沙箱与执行隔离](SANDBOX-AND-ISOLATION.zh-CN.md) | 分清五层隔离；说清容器、文件系统、网络、超时杀进程与防奖励/防泄题的边界 |
+| 6 | [评测与轨迹分析](EVAL-AND-TRAJECTORY.zh-CN.md) | 分清四个评测问题；任务集冻结、对照实验统计、失败模式分类（卡住/空转/幻觉调用） |
+
+第 1 份是“跑起来看”，第 3、4 份是“看协议与设计取舍”。可以并行读；读第 3、4 份时，配套的代码问题记录在 [AGENT-ISSUES.zh-CN.md](../AGENT-ISSUES.zh-CN.md)，不要把它当成已修复清单。
 
 **今天只做 harness 的第 1～3 节。** 跑通并能解释“读文件的结果如何进入下一轮输入”，已经完成第一轮目标。然后做失败对照，最后再碰恢复、训练、评测细节。
 

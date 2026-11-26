@@ -10,6 +10,11 @@
 | [PROJECT-OVERVIEW.zh-CN.md](PROJECT-OVERVIEW.zh-CN.md) | 项目要解决什么问题，和同类工作的差别 |
 | [PROJECT-HISTORY.zh-CN.md](PROJECT-HISTORY.zh-CN.md) | 按轮次记录做了什么、哪里做错了、怎么发现的 |
 | [LEARNING.zh-CN.md](LEARNING.zh-CN.md) | 按调用顺序读代码的路线和自测题 |
+| [tutorials/TOOL-CALLING.zh-CN.md](tutorials/TOOL-CALLING.zh-CN.md) | Tool / Function calling 协议与循环：四套 schema 对照、并行、错误回灌、拒绝与重试、项目差异 |
+| [tutorials/CONTEXT-AND-SESSION.zh-CN.md](tutorials/CONTEXT-AND-SESSION.zh-CN.md) | 上下文与会话工程：裁剪、tool result 压缩、摘要、缓存与多轮预算、日志与恢复 |
+| [tutorials/SANDBOX-AND-ISOLATION.zh-CN.md](tutorials/SANDBOX-AND-ISOLATION.zh-CN.md) | 沙箱与执行隔离：五层模型、容器/文件系统/网络/超时杀进程、防奖励与防泄题 |
+| [tutorials/EVAL-AND-TRAJECTORY.zh-CN.md](tutorials/EVAL-AND-TRAJECTORY.zh-CN.md) | 评测与轨迹分析：任务集版本化、对照实验统计、失败模式分类 |
+| [AGENT-ISSUES.zh-CN.md](AGENT-ISSUES.zh-CN.md) | Agent 学习中发现的项目问题台账（含证据、影响、验证方式与状态），不是已修复清单 |
 | [CONTAMINATION-NOTES.zh-CN.md](CONTAMINATION-NOTES.zh-CN.md) | 评测污染和答案隔离的处理 |
 | [下一阶段纲领](roadmap/HARNESS-NEXT-CHARTER.zh-CN.md) / [阶段拆解](roadmap/HARNESS-NEXT-PLAN.zh-CN.md) | 工作区检索与修复验证的目标、阶段验收与并行分工；实际进度见执行状态 |
 | [下一阶段执行状态](roadmap/EXECUTION-STATUS.zh-CN.md) | 实际进度、可见工作会话、P0 证据和 P1 接口的统一入口；功能是否完成以阶段验收为准 |
