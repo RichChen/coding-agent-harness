@@ -156,6 +156,11 @@ def normalize_usage(raw: dict[str, Any] | None) -> dict[str, Any]:
         value = _opt_int(key)
         if value is not None and value >= 0:
             normalized[key] = value
+    prompt_details = raw.get("prompt_tokens_details")
+    if isinstance(prompt_details, dict):
+        cached = prompt_details.get("cached_tokens")
+        if type(cached) is int and cached >= 0:
+            normalized["prompt_tokens_details"] = {"cached_tokens": cached}
     details = raw.get("completion_tokens_details")
     if isinstance(details, dict):
         reasoning = details.get("reasoning_tokens")
@@ -202,9 +207,12 @@ def provider_metadata(request_model, data=None, *, headers=None, started_at=None
 def request_options(payload: dict[str, Any]) -> dict[str, Any]:
     """The model-behaviour options of a chat completions body, as sent."""
     thinking = payload.get("thinking")
-    return {"model": payload.get("model"), "max_tokens": payload.get("max_tokens"),
+    options = {"model": payload.get("model"), "max_tokens": payload.get("max_tokens"),
             "thinking": thinking.get("type") if isinstance(thinking, dict) else None,
             "reasoning_effort": payload.get("reasoning_effort"), "stream": bool(payload.get("stream"))}
+    if "enable_thinking" in payload:
+        options["enable_thinking"] = payload["enable_thinking"]
+    return options
 
 
 THINKING_MODES = (None, "disabled", "enabled")

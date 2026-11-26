@@ -304,7 +304,8 @@ class RetryPolicy:
                     if stop_reason == 'billing_usage_unknown' else self.model_ledger.settle(reservation.reservation_id, usage))
                 provenance = settlement.provenance
             if cny_reservation is not None:
-                self.cny_ledger.settle(cny_reservation.reservation_id, usage)
+                self.cny_ledger.settle(cny_reservation.reservation_id,
+                                       None if stop_reason == "billing_usage_unknown" else usage)
             self.sink.record(
                 AttemptRecord(
                     attempt=attempt,

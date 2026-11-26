@@ -806,12 +806,16 @@ async def tool_smoke(image: str, profile: Path) -> dict:
 
 async def run_task(task: dict, profile: Path, output: Path, *, mock: bool, variant: str = "B0", cards_path: Path | None = None, legacy_image: bool = False,
                    prompt_suffix: str | None = None, retry: dict | None = None,
-                   retrieval=None, mock_llm=None, on_agent=None, ledger_options: dict | None = None) -> dict:
+                   retrieval=None, mock_llm=None, on_agent=None, ledger_options: dict | None = None,
+                   cny_ledger: CnyBudgetLedger | None = None) -> dict:
     """retrieval: passed to build_agent (needed when the profile enables retrieve_code).
     mock_llm: with mock=True, replaces the default mock model. on_agent(agent) runs once the agent is built.
-    ledger_options: keyword arguments for make_ledger (settlement, time_of_day)."""
+    ledger_options: keyword arguments for make_ledger (settlement, time_of_day).
+    cny_ledger: an existing ledger to share the cap across serial task runs."""
     if mock_llm is not None and not mock:
         raise ValueError("mock_llm requires mock=True")
+    if cny_ledger is not None and ledger_options is not None:
+        raise ValueError("use either cny_ledger or ledger_options")
     if task["id"] in HOLDOUT:
         raise SystemExit("hold-out task refused: " + task["id"])
     output.mkdir(parents=True, exist_ok=True)
@@ -875,7 +879,7 @@ async def run_task(task: dict, profile: Path, output: Path, *, mock: bool, varia
     if on_agent is not None:
         on_agent(agent)
     requested_model = model_identity(agent.llm)
-    ledger = make_ledger(output / "cny-ledger.json", **(ledger_options or {}))
+    ledger = cny_ledger if cny_ledger is not None else make_ledger(output / "cny-ledger.json", **(ledger_options or {}))
     before = ledger.cost_committed
     calls_before = ledger.calls_started
     agent.retry.cny_ledger = ledger
