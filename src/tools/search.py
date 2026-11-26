@@ -8,6 +8,7 @@ from pathlib import Path
 
 from src.execution.base import ExecutionRequest
 from src.tools.base import SideEffectClass, Tool, ToolContext, ToolResult
+from src.tools.error_codes import NOT_FOUND, classify_exception, classify_rpc_failure
 from src.tools.command import RunCommandTool
 
 MAX_RESULTS_CAP = 200
@@ -114,7 +115,8 @@ class SearchCodeTool(Tool):
             try:
                 output = search_workspace(ctx.workspace_root, pattern=pattern, path=path, glob=glob, max_results=max_results)
             except ValueError as exc:
-                return ToolResult(call_id, self.name, False, "", error=str(exc))
+                code = classify_exception(exc) or (NOT_FOUND if str(exc).startswith("path not found") else None)
+                return ToolResult(call_id, self.name, False, "", error=str(exc), error_kind=code)
             return ToolResult(call_id, self.name, True, output)
         deadline = ctx.extra.get("deadline")
         request = ExecutionRequest(
@@ -127,6 +129,10 @@ class SearchCodeTool(Tool):
             run_meter=ctx.extra.get("run_output_meter"),
         )
         result = await self.backend.execute(request)
+        if result.error_kind == "nonzero_exit":
+            mapped = classify_rpc_failure(result.stderr.text_preview)
+            if mapped:
+                result.error_kind, result.error_message = mapped
         return ToolResult(
             call_id, self.name, result.status.value == "succeeded", result.observation_text(self.observation_bytes_kept),
             error=result.error_message, status=RunCommandTool._map_status(result.status),

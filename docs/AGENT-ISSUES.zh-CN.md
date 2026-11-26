@@ -140,6 +140,8 @@
 | 4 | **I-01** | 非 strict 配置下 `finish_reason=length` 仍走成功分支 | 把 `RetryPolicy.execute` 里 `finish_reason not in ('stop','tool_calls')` 的检查从 `if strict` 拆出；或在 `_run_loop` 进入 ACTING 前加同一判断 | 见下方「I-01 的兼容性」 |
 
 > **实施状态（2026-11-26）**：1–3 已修（I-34 以新增 `*_reap.yaml` 变体落地，历史配置未改）；4 只完成观测（I-13 部分、I-17），拦截未改。详见各条「修复」字段。
+>
+> **第二批（2026-11-26）**：I-39 已修；I-14 只测量（见 `docs/analysis/I14-REPEAT-CALLS.zh-CN.md`）；G1（I-06/I-15/I-30/I-33）已修。G5（I-35/I-36）、G6（I-29/I-04）暂缓，未动。口径断代两处：session 记录耗时（I-22）与 failure classification v2（G1），新批次报告须注明。
 
 ### I-01 的兼容性（唯一可能动到历史结论的一条）
 
@@ -527,11 +529,12 @@ delay = self.config.backoff_base_seconds * (
 ## I-06 工具错误消息没有结构化 `code/retryable/hint`
 
 - 严重度：P2
-- 状态：open
+- 状态：fixed
 - 首次记录：2026-11-23
 - 来源：讲义 4.4
 - 审计结论（2026-11-26）：成立（严重度 → P2）
 - 处置：`fix-scheduled` — G1 的规范条目（结构化错误码）
+- 修复（2026-11-26）：G1 同组已修（I-06 / I-15 / I-30 / I-33 一次完成）。新增 `src/tools/error_codes.py`：host 与 container 共用一套语义码 （`path_denied` / `not_found` / `not_a_directory` / `is_a_directory` / `file_too_large` / `dir_entry_limit` / `search_not_found` / `search_not_unique` / `decode_error` / `permission_denied` / `policy_block`）。`ToolResult.__post_init__` 对结构化码给 `error` 加一次稳定前缀 `code=<error_kind>; `，模型可见为 `Error: code=path_denied; Path denied by sandbox: ...`；原始 stdout/stderr 保留、顺序不变。`retryable` / `hint` 未做（建议修法里的可选字段）。host 与 container 的消息正文仍不同，只对齐了码与前缀。**口径：failure classification v2，与 fix15 断代**——`error_kind` 取值集合与 `policy_blocks` 计数都变了，失败分布不可跨批直接比较
 - 涉及：`src/tools/base.py`（`ToolResult.to_message`）、各工具的错误构造
 
 **现象**
@@ -970,11 +973,12 @@ self.event_bus.emit("llm_complete", step=..., has_tool_calls=..., tool_count=...
 ## I-14 重复干预只有提醒，没有硬停止与无进展检测
 
 - 严重度：P2
-- 状态：open
+- 状态：open（已测量）
 - 首次记录：2026-11-23
 - 来源：讲义 5.5
 - 审计结论（2026-11-26）：部分成立（严重度 → P2）
 - 处置：`needs-evidence` — 撞 max_model_calls 的 51 个运行与重复调用的关系未测量
+- 测量（2026-11-26，只测不改）：`docs/analysis/I14-REPEAT-CALLS.zh-CN.md`（脚本 `scripts/analysis/i14_repeat_calls.py`，数据 `docs/analysis/i14-repeat-calls.json`）。fix15 中 51 个撞 `max_model_calls` 的运行（U-new 31 / N 14 / E-new 6）里，**37 个（72%）有同一 call_key 的长连续段**，最短 25 次、中位 71 次；这 37 个无一解出。另 8 个是非连续重复，6 个无重复。正常完成的 125 个运行最长连续段最大为 4。撞上限运行中 58.5% 的工具调用是重复调用（完成运行 0.8%）。N=3 硬停止的反事实上界可省 48.5% 的调用。**结论边界：37 个长 streak 运行 0 个解出，硬停止只能省调用与费用，不能指望提升解出率**。fix15 三组都没启用 `repeat_reminder`，检测器触发数是离线回放。抽查 `taipy-2797/N/r1` 独立复算 streak=75，与脚本一致。结论：重复调用能解释约七成撞上限；是否加硬停止仍是设计决定，本次未改 harness
 - 涉及：`src/runtime/tool_intervention.py`（`RepeatCallDetector`、`ConfiguredInterventionPolicy`）
 
 **现象**
@@ -1035,11 +1039,12 @@ def observe(self, calls, *, request: int) -> dict | None:
 ## I-15 `policy_blocks` 双计与漏计
 
 - 严重度：P2
-- 状态：open
+- 状态：fixed
 - 首次记录：2026-11-23
 - 来源：本次读码（对照 `PROJECT-OVERVIEW` 的指标说明）
 - 审计结论（2026-11-26）：成立（严重度 → P2）
 - 处置：`fix-scheduled` — G1 成员
+- 修复（2026-11-26）：G1 同组已修（I-06 / I-15 / I-30 / I-33 一次完成）。新增 `src/tools/error_codes.py`：host 与 container 共用一套语义码 （`path_denied` / `not_found` / `not_a_directory` / `is_a_directory` / `file_too_large` / `dir_entry_limit` / `search_not_found` / `search_not_unique` / `decode_error` / `permission_denied` / `policy_block`）。`_run_loop` 删除 `"policy" in error` 字符串匹配，只按结构化码计数，命令策略拦截不再双计（单测：一次命令拦截 → `policy_blocks == 1`，旧口径为 2；一次路径越界 → 1；not_found → 0）。fix15 没有命令策略拦截，双计修正对该批数据无影响。**口径：failure classification v2，与 fix15 断代**——`error_kind` 取值集合与 `policy_blocks` 计数都变了，失败分布不可跨批直接比较
 - 涉及：`src/runtime/loop.py`（`_run_loop` 的工具结果统计）、`src/tools/files.py` 等
 
 **现象**
@@ -1480,6 +1485,7 @@ def _with_remaining_calls(self, view):
 - 审计结论（2026-11-26）：成立（严重度 → P1）
 - 处置：`fix-now` — 审计升级；实测占 agent 墙钟合计 56%，单跑中位 36%
 - 修复（2026-11-26）：`RunSession.append` 改为只对新事件增量 reduce（`_advance`），全量 `refresh` 只在打开/resume/replay 时做；`reduce_events` 只加了可选 `state` 参数（3 行 diff）；fold 失败时回滚到 append 前状态。实测 1000 次 append：第 1000 次 32.4 ms → 3.3 ms，总耗时 18.4 s → 3.1 s。测试：`tests/test_i22_incremental_append.py`（增量结果 == 全量 refresh、失败回滚、耗时不随日志增长）
+- 口径变化（2026-11-26）：**session 记录耗时口径自 2026-11-26 起变化，不与 fix15 可比**。`run_swe_task.py` 的 `summary.json` 新增 `session_timing_basis: "incremental-append"` 标明新口径
 - 涉及：`src/runtime/session.py`（`append`、`refresh`）、`src/tracing/store.py`（`read_events`）
 
 **现象**
@@ -2073,11 +2079,12 @@ if name in ('edit_file','search_replace'):
 ## I-30 Docker 下文件工具的语义错误全部塌陷成 `nonzero_exit`
 
 - 严重度：P2
-- 状态：open
+- 状态：fixed
 - 首次记录：2026-11-24
 - 来源：2026-11-24 子会话（原 `C-07`，统计 fix15 工具错误分布时发现）
 - 审计结论（2026-11-26）：部分成立（严重度 → P2）
 - 处置：`fix-scheduled` — G1 成员；数据有 2 处需修正
+- 修复（2026-11-26）：G1 同组已修（I-06 / I-15 / I-30 / I-33 一次完成）。新增 `src/tools/error_codes.py`：host 与 container 共用一套语义码 （`path_denied` / `not_found` / `not_a_directory` / `is_a_directory` / `file_too_large` / `dir_entry_limit` / `search_not_found` / `search_not_unique` / `decode_error` / `permission_denied` / `policy_block`）。`ContainerFileTool` 与容器版 `search_code` 在结果为 `nonzero_exit` 时，用 `classify_rpc_failure` 读 RPC 程序 stderr 的最后一行异常，映射回语义码并替换 `error_message`；容器程序 `FILE_CODE` 本身未改（避免影响 py3.6 镜像）。验证：`tests/test_g1_error_codes.py`（55 条，含真实 Docker 29.8.2 下 10 个用例 host/container `error_kind` 逐一相同，以及用真实容器 stderr 做 fixture 的无 Docker 版本）；fix15 离线重放 `scripts/analysis/g1_fix15_replay.py` → `docs/analysis/g1-fix15-replay.json`：180 个 session、18 个文件工具失败由 `nonzero_exit` 全部映射为 `search_not_found` 11 / `path_denied` 5 / `not_found` 2，残留 0；`policy_blocks` 旧 0 → 新 5（即 5 次 path denied）。**口径：failure classification v2，与 fix15 断代**——`error_kind` 取值集合与 `policy_blocks` 计数都变了，失败分布不可跨批直接比较
 - 涉及：`src/tools/container_files.py`（`ContainerFileTool.execute`、`FILE_CODE`）、`src/execution/base.py`（`ExecutionResult.error_message`）
 
 **现象**
@@ -2298,11 +2305,12 @@ self.append("tool.result", payload, ...)
 ## I-33 Docker 下 `path denied` 变成 `nonzero_exit`，`policy_blocks` 完全漏计
 
 - 严重度：P2
-- 状态：open
+- 状态：fixed
 - 首次记录：2026-11-24
 - 来源：2026-11-24 子会话（原 `C-11`，从 I-30 的 18 次失败里分解出来）
 - 审计结论（2026-11-26）：部分成立（严重度 → P2）
 - 处置：`fix-scheduled` — G1 成员
+- 修复（2026-11-26）：G1 同组已修（I-06 / I-15 / I-30 / I-33 一次完成）。新增 `src/tools/error_codes.py`：host 与 container 共用一套语义码 （`path_denied` / `not_found` / `not_a_directory` / `is_a_directory` / `file_too_large` / `dir_entry_limit` / `search_not_found` / `search_not_unique` / `decode_error` / `permission_denied` / `policy_block`）。容器内 `path denied` 现映射为 `error_kind=path_denied`，`policy_blocks` 只按 `error_kind ∈ {policy_block, path_denied}` 计数（host 与 Docker 一致）。fix15 重放：5 次 path denied（write_file 4、read_file 1）全部计入策略拦截，`policy_blocks` 0 → 5。**口径：failure classification v2，与 fix15 断代**——`error_kind` 取值集合与 `policy_blocks` 计数都变了，失败分布不可跨批直接比较
 - 涉及：`src/tools/container_files.py`（`FILE_CODE`、`ContainerFileTool.execute`）、`src/runtime/loop.py`（`policy_blocks` 计数）
 
 **现象**
@@ -2694,11 +2702,12 @@ if (item["Config"].get("Labels", {}).get(OWNER_LABEL) != self.owner
 ## I-39 manifest 未记录容器内核版本与 Docker daemon 版本，跨宿主不可比
 
 - 严重度：P3
-- 状态：open
+- 状态：fixed
 - 首次记录：2026-11-25
 - 来源：2026-11-25 子会话（"共享内核"追问）
 - 审计结论（2026-11-26）：成立（严重度 → P3）
 - 处置：`fix-scheduled` — 单宿主实验，不影响结论；补上成本低
+- 修复（2026-11-26）：`DockerExecutionBackend.start()` 从 `docker info` 白名单读取 `ServerVersion` / `KernelVersion` / `OperatingSystem` / `CgroupVersion`，并在容器内执行 `os.uname().release`（探测失败只记录、不让 start 失败），存为 `backend.environment`；写入 `AgentRunResult.execution.environment`、h3 `manifest.json` 的 `execution_environment`、`run_swe_task.py` 的 `summary.json`。**未纳入 `capabilities`，因此不改变 `runtime_fingerprint`，旧 session 仍可 resume**。验证：`tests/test_i39_execution_environment.py`（白名单、探测失败不抛、capabilities 不变）；真实容器实测得 daemon 29.8.2、容器内核 `6.18.40.1-microsoft-standard-WSL2`、cgroup v2，capabilities 前后相同
 - 涉及：`src/eval/h3_runner.py`（manifest）、`src/execution/docker.py`（`capabilities`、`start`）、`src/runtime/session.py`（`run.started` manifest）
 
 **现象**
@@ -2819,3 +2828,4 @@ python=sys.version, host_platform=platform.platform(), git_commit=commit,
 | 2026-11-25 | 沙箱机制追问（五层原理、tmpfs、共享内核）后核实：新增 I-38（`DockerExecutionBackend` 未断言镜像身份）、I-39（manifest 缺内核/daemon 版本）；同步补充沙箱讲义第 12 章「机制详解」 |
 | 2026-11-26 | **回写独立审计结论**（`docs/AUDIT-AGENT-ISSUES.md`）：39 条全部更新严重度/状态，新增「审计结论」「处置」两个字段与「修复顺序与兼容性」一章；严重度升级 1 条（I-22）、降级 24 条、维持 14 条；I-12 判为不成立并移出、I-25 转 `not-an-issue`；修正 I-30（392→382、schema/batch_blocked 计数）、I-28（修法漏 `command.py`）、I-35（负面测试假阴性）、I-24（价差只适用 flash）四处数据错误 |
 | 2026-11-26 | **实施第一批 fix-now**：I-22、I-16、I-17 → `fixed`；I-34 → `fixed`（新增 `fix15-*_reap.yaml`，历史配置不动）；I-01 仍 `open`（只加观测，拦截未改）；I-13 仍 `open`（只补了 `finish_reason`）。改动未提交；测试用 `.venv` 跑（基础 Python 缺 pytest-asyncio 会静默跳过 async 用例） |
+| 2026-11-26 | **实施第二批**：I-39 → `fixed`（内核/daemon 版本进 manifest，不进 `runtime_fingerprint`）；I-14 测量完成，仍 `open`（51 个撞上限运行中 37 个由同一 call_key 长连续段解释）；G1 四条 I-06/I-15/I-30/I-33 → `fixed`（结构化错误码，failure classification v2，与 fix15 断代）；I-22 补记 session 耗时口径变化。G5、G6 暂缓 |

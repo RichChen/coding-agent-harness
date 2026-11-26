@@ -1,0 +1,86 @@
+{
+  "artifact_expansions": {
+    "expanded_events": 281,
+    "expanded_run.finished": 180,
+    "expanded_tool.result": 101,
+    "skipped_context.prepared": 7936,
+    "skipped_state.saved": 16164
+  },
+  "classification_version": "v2",
+  "failed_file_tool_results": 18,
+  "failed_results": 411,
+  "new_kinds": {
+    "not_found": 2,
+    "path_denied": 5,
+    "search_not_found": 11
+  },
+  "old_kinds": {
+    "nonzero_exit": 18
+  },
+  "path_denied": {
+    "cases": [
+      {
+        "seq": 128,
+        "session": "canopen-python__canopen-613/U-new/r2/session",
+        "tool": "write_file"
+      },
+      {
+        "seq": 119,
+        "session": "facelessuser__pymdown-extensions-2807/E-new/r1/session",
+        "tool": "write_file"
+      },
+      {
+        "seq": 118,
+        "session": "facelessuser__pymdown-extensions-2807/E-new/r2/session",
+        "tool": "write_file"
+      },
+      {
+        "seq": 109,
+        "session": "packit__packit-2684/N/r1/session",
+        "tool": "read_file"
+      },
+      {
+        "seq": 114,
+        "session": "vyperlang__vyper-4801/E-new/r1/session",
+        "tool": "write_file"
+      }
+    ],
+    "count": 5
+  },
+  "per_tool": {
+    "list_dir": {
+      "nonzero_exit -> not_found": 1
+    },
+    "read_file": {
+      "nonzero_exit -> not_found": 1,
+      "nonzero_exit -> path_denied": 1
+    },
+    "search_replace": {
+      "nonzero_exit -> search_not_found": 11
+    },
+    "write_file": {
+      "nonzero_exit -> path_denied": 4
+    }
+  },
+  "policy_blocks": {
+    "new": 5,
+    "note": "new = failed results (all tools) whose kind is in POLICY_CODES after G1 mapping",
+    "old_recomputed_with_old_formula": 0,
+    "old_recorded_run_results": 0,
+    "sessions_with_run_result": 180
+  },
+  "residual_nonzero_exit": {
+    "count": 0,
+    "distinct_last_lines": {},
+    "examples": []
+  },
+  "runs_dir": "D:/crq/src/coding-harness/runs/fix15",
+  "schema": "g1.fix15-replay.v1",
+  "sessions": 180,
+  "tool_results": 9254,
+  "transitions": {
+    "nonzero_exit -> not_found": 2,
+    "nonzero_exit -> path_denied": 5,
+    "nonzero_exit -> search_not_found": 11
+  }
+}

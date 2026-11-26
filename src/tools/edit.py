@@ -7,6 +7,7 @@ with new_string. Unlike search_replace, it does NOT require exactly one match.
 from __future__ import annotations
 
 from src.tools.base import SideEffectClass, Tool, ToolContext, ToolResult
+from src.tools.error_codes import NOT_FOUND, PATH_DENIED, SEARCH_NOT_FOUND, classify_exception
 
 
 class EditFileTool(Tool):
@@ -52,6 +53,7 @@ class EditFileTool(Tool):
                 success=False,
                 output="",
                 error=f"Path denied by sandbox: {raw_path}",
+                error_kind=PATH_DENIED,
             )
 
         try:
@@ -63,6 +65,7 @@ class EditFileTool(Tool):
                 success=False,
                 output="",
                 error=f"File not found: {raw_path}",
+                error_kind=NOT_FOUND,
             )
         except Exception as e:
             return ToolResult(
@@ -71,6 +74,7 @@ class EditFileTool(Tool):
                 success=False,
                 output="",
                 error=str(e),
+                error_kind=classify_exception(e),
             )
 
         if old_str not in content:
@@ -80,6 +84,7 @@ class EditFileTool(Tool):
                 success=False,
                 output="",
                 error=f"old_string not found in {raw_path}",
+                error_kind=SEARCH_NOT_FOUND,
             )
 
         new_content = content.replace(old_str, new_str, 1)
@@ -93,6 +98,7 @@ class EditFileTool(Tool):
                 success=False,
                 output="",
                 error=str(e),
+                error_kind=classify_exception(e),
             )
 
         return ToolResult(

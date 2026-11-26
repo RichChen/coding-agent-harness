@@ -6,6 +6,7 @@ from pathlib import Path
 from src.execution.base import ExecutionRequest
 from src.tools.base import Tool, ToolResult
 from src.tools.command import RunCommandTool
+from src.tools.error_codes import classify_rpc_failure
 
 
 FILE_CODE = r'''
@@ -102,6 +103,10 @@ class ContainerFileTool(Tool):
             artifact_dir=(Path(ctx.extra['artifact_dir']) / ctx.extra['operation_id'])
                 if ctx.extra.get('artifact_dir') and ctx.extra.get('operation_id') else None)
         result = await self.backend.execute(request)
+        if result.error_kind == "nonzero_exit":
+            mapped = classify_rpc_failure(result.stderr.text_preview)
+            if mapped:
+                result.error_kind, result.error_message = mapped
         output = result.observation_text(self.observation_bytes_kept)
         if ctx.tool_output_max_chars is not None and self.name != "read_file":
             output = output[:ctx.tool_output_max_chars]

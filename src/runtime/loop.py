@@ -54,6 +54,7 @@ from src.tools.validation import (
     validation_failure_to_tool_result,
 )
 from src.tracing.events import EventBus
+from src.tools.error_codes import POLICY_CODES
 from src.tracing.logger import TraceLogger
 from src.tracing.models import StepRecord, TraceRun
 
@@ -1200,9 +1201,9 @@ class AgentLoop:
 
                         if not tr.success:
                             tool_failures += 1
-                            if tr.error and "policy" in tr.error.lower():
-                                policy_blocks += 1
-                            if tr.error_kind == "policy_block":
+                            # Structured codes only (I-15): no message matching, no double count;
+                            # includes sandbox path denials on host and in Docker (I-33).
+                            if tr.error_kind in POLICY_CODES:
                                 policy_blocks += 1
 
                         tool_results.append(tr)

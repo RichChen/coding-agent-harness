@@ -992,6 +992,8 @@ async def run_task(task: dict, profile: Path, output: Path, *, mock: bool, varia
         "model_calls": model_calls,
         "tool_calls": stats["tool_calls"],
         "harness_tool_errors": len(tool_errors),
+        "failure_classification": "v2",  # G1 2026-11-26: structured error_kind; not comparable with fix15
+        "session_timing_basis": "incremental-append",  # I-22 2026-11-26: session_record_seconds not comparable with fix15
         "harness_tool_error_details": tool_errors[:20],
         "peak_context": _peak_context(result_plain, events),
         "timing": timing,

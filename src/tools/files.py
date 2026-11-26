@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from src.policy.limits import check_content_size, check_file_size
 from src.tools.base import SideEffectClass, Tool, ToolContext, ToolResult
+from src.tools.error_codes import (FILE_TOO_LARGE, IS_A_DIRECTORY, NOT_A_DIRECTORY, NOT_FOUND, PATH_DENIED,
+                                   classify_exception)
 
 
 def format_file_view(text: str, *, offset: int | None, limit: int | None, max_chars: int | None) -> str:
@@ -82,6 +84,7 @@ class ReadFileTool(Tool):
                 success=False,
                 output="",
                 error=f"Path denied by sandbox: {raw_path}",
+                error_kind=PATH_DENIED,
             )
 
         # 文件大小限制检查
@@ -95,6 +98,7 @@ class ReadFileTool(Tool):
                     success=False,
                     output="",
                     error=err,
+                    error_kind=FILE_TOO_LARGE if err.startswith("File size") else None,
                 )
 
         try:
@@ -106,6 +110,7 @@ class ReadFileTool(Tool):
                 success=False,
                 output="",
                 error=f"File not found: {raw_path}",
+                error_kind=NOT_FOUND,
             )
         except Exception as e:
             return ToolResult(
@@ -114,6 +119,7 @@ class ReadFileTool(Tool):
                 success=False,
                 output="",
                 error=str(e),
+                error_kind=IS_A_DIRECTORY if resolved.is_dir() else classify_exception(e),
             )
 
         effective_limit: int | None = None
@@ -171,6 +177,7 @@ class WriteFileTool(Tool):
                 success=False,
                 output="",
                 error=f"Path denied by sandbox: {raw_path}",
+                error_kind=PATH_DENIED,
             )
 
         # 内容大小限制检查
@@ -184,6 +191,7 @@ class WriteFileTool(Tool):
                     success=False,
                     output="",
                     error=err,
+                    error_kind=FILE_TOO_LARGE,
                 )
 
         try:
@@ -201,6 +209,7 @@ class WriteFileTool(Tool):
                 success=False,
                 output="",
                 error=str(e),
+                error_kind=classify_exception(e),
             )
 
         return ToolResult(
@@ -240,15 +249,18 @@ class ListDirTool(Tool):
                 success=False,
                 output="",
                 error=f"Path denied by sandbox: {raw_path}",
+                error_kind=PATH_DENIED,
             )
 
         if not resolved.is_dir():
+            missing = not resolved.exists()
             return ToolResult(
                 call_id=call_id,
                 name=self.name,
                 success=False,
                 output="",
-                error=f"Not a directory: {raw_path}",
+                error=f"{'Directory not found' if missing else 'Not a directory'}: {raw_path}",
+                error_kind=NOT_FOUND if missing else NOT_A_DIRECTORY,
             )
 
         try:
@@ -264,6 +276,7 @@ class ListDirTool(Tool):
                 success=False,
                 output="",
                 error=str(e),
+                error_kind=classify_exception(e),
             )
 
         return ToolResult(

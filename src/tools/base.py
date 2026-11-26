@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from src.tools.error_codes import with_code
+
 
 class ToolStatus(str, enum.Enum):
     """Execution outcome aligned with shared contract semantics."""
@@ -79,6 +81,8 @@ class ToolResult:
                 self.success = True
             elif self.success and self.status != ToolStatus.SUCCEEDED:
                 self.success = False
+        # I-06: stable `code=<error_kind>; ` prefix for structured codes, identical on host and container.
+        self.error = with_code(self.error_kind, self.error)
 
     def to_message(self) -> dict[str, Any]:
         """转为 OpenAI 兼容的 tool 角色消息（tool_call_id + content）。
