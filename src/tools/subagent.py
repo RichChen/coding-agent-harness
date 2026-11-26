@@ -164,6 +164,7 @@ class SubagentTaskTool(Tool):
             total_tokens=result.total_tokens,
             tool_failures=result.tool_failures,
             policy_blocks=result.policy_blocks,
+            tool_validation_failures=result.tool_validation_failures,
             metadata={"parent_tool_call_id": call_id, "readonly": True, "max_depth": 1},
         )
         tracer.log_run(trace)

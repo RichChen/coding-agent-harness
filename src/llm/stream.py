@@ -82,6 +82,8 @@ class AggregatedStreamResult:
     saw_done_marker: bool = False
     fail: StreamFail | None = None
     reasoning_content: str | None = None
+    # I-17: True when no choice carried finish_reason and finish() filled in "stop".
+    finish_reason_defaulted: bool = False
 
     @property
     def is_complete(self) -> bool:
@@ -268,6 +270,7 @@ class OpenAIStreamAggregator:
             text="".join(self._text_parts) or None,
             tool_calls=tool_calls,
             finish_reason=self._finish_reason or "stop",
+            finish_reason_defaulted=self._finish_reason is None,
             usage=self._usage,
             first_chunk_monotonic=self._first_chunk_monotonic,
             complete_monotonic=complete_mono,

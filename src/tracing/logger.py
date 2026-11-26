@@ -49,6 +49,7 @@ class TraceLogger:
                 "total_tokens": trace.total_tokens,
                 "tool_failures": trace.tool_failures,
                 "policy_blocks": trace.policy_blocks,
+                "tool_validation_failures": trace.tool_validation_failures,
                 "step_count": len(trace.steps),
                 "metadata": trace.metadata,
             }

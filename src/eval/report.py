@@ -286,10 +286,10 @@ class ReportGenerator:
         for m in metrics_list:
             lines.append(f"### {m.config_name}\n")
             lines.append(
-                "| Task ID | Expected Check | Steps | Time (ms) | Tokens | Tool Fails | Policy Blocks | Failure | Failure Detail |"
+                "| Task ID | Expected Check | Steps | Time (ms) | Tokens | Tool Fails | Policy Blocks | Validation Fails | Failure | Failure Detail |"
             )
             lines.append(
-                "|---------|----------------|-------|-----------|--------|------------|---------------|---------|----------------|"
+                "|---------|----------------|-------|-----------|--------|------------|---------------|------------------|---------|----------------|"
             )
             for r in m.results:
                 status = "PASS" if r.expected_check else "FAIL"
@@ -297,7 +297,7 @@ class ReportGenerator:
                 lines.append(
                     f"| {r.task_id} | {status} | {r.steps} | "
                     f"{r.elapsed_ms:.0f} | {r.tokens} | {r.tool_failures} | {r.policy_blocks} | "
-                    f"{r.failure_reason.value} | {detail} |"
+                    f"{r.tool_validation_failures} | {r.failure_reason.value} | {detail} |"
                 )
 
         return "\n".join(lines)
@@ -470,7 +470,7 @@ class ReportGenerator:
         writer.writerow([
             "config", "run_index", "task_id", "success", "expected_check", "steps",
             "elapsed_ms", "tokens", "tool_failures", "policy_blocks", "failure_reason",
-            "expected_failures", "trace_file",
+            "expected_failures", "trace_file", "tool_validation_failures",
         ])
         for m in metrics_list:
             if isinstance(m, RepeatedEvalMetrics):
@@ -480,7 +480,7 @@ class ReportGenerator:
                             m.config_name, run_index, r.task_id, r.success, r.expected_check,
                             r.steps, r.elapsed_ms, r.tokens, r.tool_failures,
                             r.policy_blocks, r.failure_reason.value,
-                            "; ".join(r.expected_failures), r.trace_file,
+                            "; ".join(r.expected_failures), r.trace_file, r.tool_validation_failures,
                         ])
             else:
                 for r in m.results:
@@ -488,6 +488,6 @@ class ReportGenerator:
                         m.config_name, 1, r.task_id, r.success, r.expected_check,
                         r.steps, r.elapsed_ms, r.tokens, r.tool_failures,
                         r.policy_blocks, r.failure_reason.value,
-                        "; ".join(r.expected_failures), r.trace_file,
+                        "; ".join(r.expected_failures), r.trace_file, r.tool_validation_failures,
                     ])
         return buf.getvalue()

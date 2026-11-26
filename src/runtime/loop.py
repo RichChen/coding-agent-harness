@@ -125,6 +125,13 @@ def with_reasoning(message: dict, response: LLMResponse) -> dict:
     return message
 
 
+def observed_finish_reason(response: LLMResponse) -> str | None:
+    """Provider finish_reason for traces; None when the client defaulted it (I-17)."""
+    if getattr(response, "finish_reason_defaulted", False):
+        return None
+    return response.finish_reason
+
+
 def persisted_response(response: LLMResponse) -> dict:
     data = plain(response)
     if data.get("reasoning_content") is None:
@@ -144,6 +151,9 @@ class AgentRunResult:
     tool_failures: int = 0
     policy_blocks: int = 0
     total_tool_invocations: int = 0
+    # Calls rejected by batch validation (schema/JSON/batch_blocked). They also
+    # count in tool_failures but never execute and never count as invocations.
+    tool_validation_failures: int = 0
     plan: dict | None = None
     context_events: list[dict] = field(default_factory=list)
     # Structured intervention records are separate from context_events so the
@@ -251,6 +261,7 @@ class AgentLoop:
         tool_failures: int = 0,
         policy_blocks: int = 0,
         total_tool_invocations: int = 0,
+        tool_validation_failures: int | None = None,
         plan: dict | None = None,
         context_events: list | None = None,
         intervention_events: list | None = None,
@@ -271,6 +282,10 @@ class AgentLoop:
             tool_failures=tool_failures,
             policy_blocks=policy_blocks,
             total_tool_invocations=total_tool_invocations,
+            tool_validation_failures=(
+                tool_validation_failures if tool_validation_failures is not None
+                else getattr(self, "_tool_validation_failures", 0)
+            ),
             plan=plan,
             context_events=context_events or [],
             intervention_events=intervention_events if intervention_events is not None else list(getattr(self, "_intervention_events", [])),
@@ -496,6 +511,7 @@ class AgentLoop:
                             text=None,
                             tool_calls=[],
                             finish_reason=event.data.get("finish_reason", "stop"),
+                            finish_reason_defaulted=event.data.get("finish_reason") is None,
                             usage=event.data.get("usage") or {},
                         )
                 elif event.event == "llm_error":
@@ -623,6 +639,7 @@ class AgentLoop:
         tool_failures = 0
         policy_blocks = 0
         total_tool_invocations = 0
+        self._tool_validation_failures = 0
         start_time = time.monotonic()
         plan: Plan | None = None
         replan_used = False
@@ -693,6 +710,7 @@ class AgentLoop:
             tool_failures = saved["tool_failures"]
             policy_blocks = saved["policy_blocks"]
             total_tool_invocations = saved["total_tool_invocations"]
+            self._tool_validation_failures = saved.get("tool_validation_failures", 0)
             context_events = saved.get("context_events", [])
             self._intervention_events = saved.get("intervention_events", self._intervention_events)
             self.run_output_meter = RunOutputMeter(**self.session.state.run_output)
@@ -717,6 +735,7 @@ class AgentLoop:
                     context_events=context_events,
                     intervention_events=self._intervention_events,
                     total_tool_invocations=total_tool_invocations, run_output=self.run_output_meter.snapshot(),
+                    tool_validation_failures=self._tool_validation_failures,
                     response=persisted_response(response) if response else None, response_operations=response_operations,
                     intervention_policy=self.intervention_policy.snapshot(),
                     **({"repeat_call": self.intervention_policy.snapshot().get("repeat_call")}
@@ -891,6 +910,7 @@ class AgentLoop:
 
                 total_tokens += self._usage_tokens(response.usage)
                 step_elapsed = (time.monotonic() - step_start) * 1000
+                observed_finish = observed_finish_reason(response)
 
                 if self.event_bus:
                     self.event_bus.emit(
@@ -905,6 +925,8 @@ class AgentLoop:
                         capability=(
                             response.capability.value if response.capability else None
                         ),
+                        finish_reason=observed_finish,
+                        finish_reason_observed=observed_finish is not None,
                     )
 
                 # ---- 无 tool_calls：视为最终自然语言答案 ----
@@ -917,7 +939,8 @@ class AgentLoop:
                             state.transition(LoopPhase.OBSERVING)
                             steps.append(StepRecord(step=state.step_number, phase=LoopPhase.OBSERVING,
                                 messages_snapshot=len(messages), llm_text=response.text,
-                                tool_calls=[], tool_results=[], elapsed_ms=step_elapsed))
+                                tool_calls=[], tool_results=[], elapsed_ms=step_elapsed,
+                                finish_reason=observed_finish))
                             state.step_number += 1
                             persist_boundary()
                             continue
@@ -933,6 +956,7 @@ class AgentLoop:
                             tool_calls=[],
                             tool_results=[],
                             elapsed_ms=step_elapsed,
+                            finish_reason=observed_finish,
                         )
                     )
                     if self.event_bus:
@@ -1027,6 +1051,7 @@ class AgentLoop:
                         else:
                             tr = validation_failure_to_tool_result(failure)
                         tool_failures += 1
+                        self._tool_validation_failures += 1
                         tool_results.append(tr)
                         messages.append(tr.to_message())
                 else:
@@ -1239,6 +1264,7 @@ class AgentLoop:
                                     for r in tool_results
                                 ],
                                 elapsed_ms=(time.monotonic() - step_start) * 1000,
+                                finish_reason=observed_finish,
                             )
                         )
                         if self.tracer:
@@ -1384,6 +1410,7 @@ class AgentLoop:
                             for r in tool_results
                         ],
                         elapsed_ms=step_elapsed,
+                        finish_reason=observed_finish,
                     )
                 )
 

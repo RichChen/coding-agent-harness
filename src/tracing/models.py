@@ -18,6 +18,8 @@ class StepRecord:
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     tool_results: list[dict[str, Any]] = field(default_factory=list)
     elapsed_ms: float = 0.0
+    # Provider finish_reason as observed; None when absent or no response (I-13).
+    finish_reason: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         phase_val = self.phase.value if hasattr(self.phase, "value") else self.phase
@@ -29,6 +31,7 @@ class StepRecord:
             "tool_calls": self.tool_calls,
             "tool_results": self.tool_results,
             "elapsed_ms": round(self.elapsed_ms, 2),
+            "finish_reason": self.finish_reason,
         }
 
 
@@ -44,4 +47,5 @@ class TraceRun:
     total_tokens: int = 0
     tool_failures: int = 0
     policy_blocks: int = 0
+    tool_validation_failures: int = 0
     metadata: dict[str, Any] = field(default_factory=dict)

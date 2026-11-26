@@ -26,6 +26,7 @@ class TaskResult:
     tool_failures: int = 0
     policy_blocks: int = 0
     total_tool_invocations: int = 0
+    tool_validation_failures: int = 0
     final_answer: str | None = None
     expected_check: bool = False  # 是否通过 expected 判定（与 agent success 不同）
     expected_failures: list[str] = field(default_factory=list)

@@ -28,8 +28,9 @@ class RecoveredState:
     workspace: dict = field(default_factory=dict)
 
 
-def reduce_events(events) -> RecoveredState:
-    state = RecoveredState()
+def reduce_events(events, state: RecoveredState | None = None) -> RecoveredState:
+    """Reduce events onto a fresh state, or continue folding onto ``state`` in place."""
+    state = RecoveredState() if state is None else state
     for event in events:
         if event["seq"] != state.last_seq + 1:
             raise StoreError("non-contiguous recovery events")

@@ -110,6 +110,68 @@ class TestAgentLoopIntegration:
         assert result.total_tool_invocations == 1
         assert len(result.steps) == 2
 
+    async def test_batch_validation_failures_counted_separately(self, tmp_path):
+        """I-16: calls rejected by batch validation never execute.
+
+        They still add to tool_failures (legacy semantics) and to the new
+        tool_validation_failures, but not to total_tool_invocations.
+        """
+        (tmp_path / "hello.txt").write_text("Hello, World!")
+        responses = [
+            LLMResponse(
+                text=None,
+                tool_calls=[
+                    _make_tool_call("ok1", "read_file", {"path": "hello.txt"}),
+                    _make_tool_call("bad1", "read_file", {}),  # missing required "path"
+                ],
+                usage={"total_tokens": 10},
+            ),
+            LLMResponse(text="done", tool_calls=[], finish_reason="stop", usage={"total_tokens": 5}),
+        ]
+        tools = ToolRegistry()
+        tools.register(ReadFileTool())
+        agent = AgentLoop(
+            llm=MockLLMClient(responses),
+            tools=tools,
+            sandbox=Sandbox(workspace_root=tmp_path),
+            budget=Budget(max_steps=5, total_timeout_seconds=30, step_timeout_seconds=10),
+            enabled_tools=["read_file"],
+        )
+
+        result = await agent.run("read twice", task_id="t_validation")
+
+        kinds = [r["error_kind"] for r in result.steps[0].tool_results]
+        assert "batch_blocked" in kinds  # the valid sibling was blocked, not executed
+        assert result.tool_validation_failures == 2  # both calls in the invalid batch
+        assert result.tool_failures == 2  # legacy counter still includes them
+        assert result.total_tool_invocations == 0  # nothing executed
+
+    async def test_executed_failure_is_not_validation_failure(self, tmp_path):
+        """An executed tool that fails must not count as a validation failure."""
+        responses = [
+            LLMResponse(
+                text=None,
+                tool_calls=[_make_tool_call("tc1", "read_file", {"path": "missing.txt"})],
+                usage={"total_tokens": 10},
+            ),
+            LLMResponse(text="done", tool_calls=[], finish_reason="stop", usage={"total_tokens": 5}),
+        ]
+        tools = ToolRegistry()
+        tools.register(ReadFileTool())
+        agent = AgentLoop(
+            llm=MockLLMClient(responses),
+            tools=tools,
+            sandbox=Sandbox(workspace_root=tmp_path),
+            budget=Budget(max_steps=5, total_timeout_seconds=30, step_timeout_seconds=10),
+            enabled_tools=["read_file"],
+        )
+
+        result = await agent.run("read missing", task_id="t_exec_fail")
+
+        assert result.tool_failures == 1
+        assert result.total_tool_invocations == 1
+        assert result.tool_validation_failures == 0
+
     async def test_multi_tool_round(self, tmp_path):
         """Agent calls write_file then read_file in the same round."""
         responses = [

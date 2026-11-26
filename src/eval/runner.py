@@ -163,6 +163,7 @@ class EvalRunner:
                     total_tokens=result.total_tokens,
                     tool_failures=result.tool_failures,
                     policy_blocks=result.policy_blocks,
+                    tool_validation_failures=result.tool_validation_failures,
                     metadata={
                         "expected_check": expected_check,
                         "expected_failures": expected_failures,
@@ -188,6 +189,7 @@ class EvalRunner:
                 tool_failures=result.tool_failures,
                 policy_blocks=result.policy_blocks,
                 total_tool_invocations=result.total_tool_invocations,
+                tool_validation_failures=result.tool_validation_failures,
                 final_answer=result.final_answer,
                 expected_check=expected_check,
                 expected_failures=expected_failures,

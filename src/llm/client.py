@@ -49,6 +49,9 @@ class LLMResponse:
     text: str | None = None
     tool_calls: list[ToolCall] = field(default_factory=list)
     finish_reason: str | None = "stop"
+    # I-13/I-17 observation only: True when the provider sent no finish_reason and
+    # the client filled in "stop". Control flow still reads finish_reason unchanged.
+    finish_reason_defaulted: bool = False
     usage: dict[str, Any] = field(default_factory=dict)
     capability: StreamCapability | None = None
     first_chunk_monotonic: float | None = None
@@ -630,6 +633,7 @@ class LLMClient:
             text=result.text,
             tool_calls=tool_calls,
             finish_reason=result.finish_reason or "stop",
+            finish_reason_defaulted=result.finish_reason is None or result.finish_reason_defaulted,
             usage=normalize_usage(result.usage),
             capability=StreamCapability.STREAMING,
             first_chunk_monotonic=result.first_chunk_monotonic,

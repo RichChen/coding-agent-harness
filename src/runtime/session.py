@@ -178,19 +178,28 @@ class RunSession:
         with EventStore(directory, readonly=True) as store:
             return cls(store, ArtifactStore(store.directory / "artifacts", store.run_id, readonly=True)).state
 
-    def refresh(self):
-        events = self.store.read_events()
-        backend = events[0]["payload"].get("backend") if events else None
+    def _apply_quotas(self, first_event):
+        backend = first_event["payload"].get("backend")
         if isinstance(backend, dict) and backend.get("transport") == "workspace-v1":
-            quotas = events[0]["payload"]["quotas"]
+            quotas = first_event["payload"]["quotas"]
             self.artifacts.item_limit_bytes = quotas["artifact_item_bytes"]
             self.artifacts.limit_bytes = quotas["artifact_bytes"]
+
+    def _expand(self, event):
+        payload = event["payload"]
+        if set(payload) == {"artifact_ref"}:
+            event["payload"] = json.loads(self.artifacts.read(payload["artifact_ref"]))
+        for ref in event["payload"].get("_artifacts", []):
+            self.artifacts.read(ref)
+        return event
+
+    def refresh(self):
+        """Full re-read + reduce. Used on open/resume/replay; append is incremental (I-22)."""
+        events = self.store.read_events()
+        if events:
+            self._apply_quotas(events[0])
         for event in events:
-            payload = event["payload"]
-            if set(payload) == {"artifact_ref"}:
-                event["payload"] = json.loads(self.artifacts.read(payload["artifact_ref"]))
-            for ref in event["payload"].get("_artifacts", []):
-                self.artifacts.read(ref)
+            self._expand(event)
         self.state = reduce_events(events)
         return self.state
 
@@ -206,10 +215,36 @@ class RunSession:
             if len(encoded) > 16 * 1024:
                 payload = {"artifact_ref": self.artifacts.publish(encoded, "application/json")}
             event = self.store.append(kind, payload, **metadata)
-            self.refresh()
+            self._advance(event)
             return event
         finally:
             self.append_seconds += time.perf_counter() - started
+
+    def _advance(self, event):
+        """Fold one just-appended event into self.state without re-reading the journal.
+
+        Equivalent to refresh(): the event is round-tripped through canonical JSON
+        (as read_events would return it) and artifact refs are expanded/verified.
+        Falls back to a full refresh when the event is not the next sequence number,
+        and on failure leaves self.state as it was before the append (like refresh).
+        """
+        seq = event["seq"]
+        if seq <= self.state.last_seq:
+            return  # idempotent re-append of an event already reduced
+        if seq != self.state.last_seq + 1:
+            self.refresh()
+            return
+        stored = json.loads(canonical(event))
+        try:
+            if seq == 1:
+                self._apply_quotas(stored)
+            reduce_events([self._expand(stored)], self.state)
+        except BaseException:
+            events = self.store.read_events()[:seq - 1]
+            for prior in events:
+                self._expand(prior)
+            self.state = reduce_events(events)
+            raise
 
     def save_loop(self, snapshot):
         self.append("state.saved", snapshot)
